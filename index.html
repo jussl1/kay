@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>purple garden · quiet blooms</title>
+
+<style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    background: #1a0e2a;
+    overflow: hidden;
+}
+
+canvas {
+    position: fixed;
+    width: 100%;
+    height: 100%;
+}
+</style>
+</head>
+
+<body>
+<canvas id="c"></canvas>
+
+<script>
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+
+let w, h;
+let flowers = [];
+let activeHeart = null;
+
+const FLOWER_COUNT = 40;
+
+const COLORS = [
+    { main: '#D9C4F0', light: '#F0E6FA', dark: '#C2A8E0' },
+    { main: '#CFB8EC', light: '#EBDFF7', dark: '#BAA2E0' },
+    { main: '#E5D4F5', light: '#F9F2FF', dark: '#D2BCEC' }
+];
+
+function rand(a,b){return a+Math.random()*(b-a);}
+
+// 🌱 INIT FLOWERS (lower garden)
+function initFlowers(){
+    flowers=[];
+    const ground = h*0.78;
+
+    for(let i=0;i<FLOWER_COUNT;i++){
+        flowers.push({
+            x: rand(40,w-40),
+            y: rand(ground-90,ground-25),
+            size: rand(10,18),
+            rot: rand(0,Math.PI*2),
+            rotSpeed: rand(-0.01,0.01),
+            phase: Math.random()*10,
+            color: COLORS[Math.floor(Math.random()*COLORS.length)],
+            wind:0,
+            bob:0
+        });
+    }
+}
+
+// 🌬️ UPDATE
+function update(t){
+    for(let f of flowers){
+        f.wind = Math.sin(t*0.8+f.phase)*0.6;
+        f.bob = Math.sin(t*1.5+f.phase)*1.2;
+        f.rot += f.rotSpeed;
+    }
+
+    if(activeHeart){
+        activeHeart.p += 0.02;
+        if(activeHeart.p>=1) activeHeart=null;
+    }
+}
+
+// 🌌 BACKGROUND + GREEN GRASS
+function drawBG(t){
+    // sky
+    let g = ctx.createLinearGradient(0,0,0,h);
+    g.addColorStop(0,"#2B174F");
+    g.addColorStop(1,"#1C1235");
+    ctx.fillStyle=g;
+    ctx.fillRect(0,0,w,h);
+
+    // stars
+    for(let i=0;i<120;i++){
+        let x=(i*97)%w;
+        let y=(i*57)%(h*0.6);
+        ctx.globalAlpha=0.5+Math.sin(t+i)*0.3;
+        ctx.fillStyle="#dcbcff";
+        ctx.fillRect(x,y,2,2);
+    }
+    ctx.globalAlpha=1;
+
+    const ground = h*0.78;
+
+    // soil
+    ctx.fillStyle="#1a1328";
+    ctx.fillRect(0,ground,w,h);
+
+    // grass gradient
+    let grassGrad = ctx.createLinearGradient(0, ground, 0, h);
+    grassGrad.addColorStop(0, "#2e7d32");
+    grassGrad.addColorStop(1, "#1b5e20");
+    ctx.fillStyle = grassGrad;
+    ctx.fillRect(0, ground, w, h);
+
+    // grass blades
+    ctx.strokeStyle = "#66bb6a";
+    ctx.lineWidth = 1.2;
+
+    for(let i=0;i<180;i++){
+        let x = (i*23)%w;
+        let y = ground;
+
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(
+            x + Math.sin(i)*3,
+            y - 10 - Math.random()*6
+        );
+        ctx.stroke();
+    }
+}
+
+// 🌸 IMPROVED FLOWER
+function drawFlower(x,y,size,rot,c){
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.rotate(rot);
+
+    const petals = 6;
+
+    for(let i=0;i<petals;i++){
+        let angle = (i/petals)*Math.PI*2;
+
+        ctx.save();
+        ctx.rotate(angle);
+
+        let g = ctx.createRadialGradient(0,0,1, 0,0,size);
+        g.addColorStop(0, c.light);
+        g.addColorStop(1, c.main);
+
+        ctx.fillStyle = g;
+
+        ctx.beginPath();
+        ctx.ellipse(
+            0,
+            -size*0.5,
+            size*0.35,
+            size*0.75,
+            0,
+            0,
+            Math.PI*2
+        );
+        ctx.fill();
+
+        ctx.restore();
+    }
+
+    // center
+    let centerGrad = ctx.createRadialGradient(0,0,1,0,0,size*0.4);
+    centerGrad.addColorStop(0,"#fff6cc");
+    centerGrad.addColorStop(1,"#f2c94c");
+
+    ctx.beginPath();
+    ctx.arc(0,0,size*0.25,0,Math.PI*2);
+    ctx.fillStyle = centerGrad;
+    ctx.fill();
+
+    ctx.restore();
+}
+
+// 🌿 DRAW FLOWERS + STEMS
+function drawFlowers(){
+    const ground = h*0.78;
+
+    for(let f of flowers){
+        let sway = f.wind*12;
+
+        // stem
+        ctx.beginPath();
+        ctx.moveTo(f.x,ground);
+        ctx.quadraticCurveTo(
+            f.x+sway*0.5,
+            f.y+20,
+            f.x+sway,
+            f.y
+        );
+        ctx.strokeStyle="#6E5AA3";
+        ctx.lineWidth=2;
+        ctx.stroke();
+
+        // flower
+        drawFlower(
+            f.x+sway,
+            f.y+f.bob,
+            f.size,
+            f.rot,
+            f.color
+        );
+    }
+}
+
+// 💜 HEART CONSTELLATION
+function drawHeart(x,y,p){
+    let pts=[];
+    let size=120;
+
+    for(let i=0;i<60;i++){
+        let t=i/60*Math.PI*2;
+        let px=16*Math.pow(Math.sin(t),3);
+        let py=-(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t));
+
+        pts.push({
+            x:x+px*size*0.05,
+            y:y+py*size*0.05
+        });
+    }
+
+    ctx.globalAlpha=Math.min(1,p*2);
+
+    // stars
+    for(let pt of pts){
+        ctx.beginPath();
+        ctx.arc(pt.x,pt.y,2,0,Math.PI*2);
+        ctx.fillStyle="#F3D9FF";
+        ctx.fill();
+    }
+
+    // lines
+    ctx.beginPath();
+    for(let i=0;i<pts.length;i++){
+        let pt=pts[i];
+        if(i===0) ctx.moveTo(pt.x,pt.y);
+        else ctx.lineTo(pt.x,pt.y);
+    }
+    ctx.strokeStyle="rgba(230,180,255,0.4)";
+    ctx.stroke();
+
+    ctx.globalAlpha=1;
+}
+
+// 🖱️ CLICK
+canvas.onclick = (e)=>{
+    const rect=canvas.getBoundingClientRect();
+    const x=e.clientX-rect.left;
+    const y=e.clientY-rect.top;
+
+    let closest=null;
+    let d=40;
+
+    for(let f of flowers){
+        let dx=f.x-x;
+        let dy=f.y-y;
+        let dist=Math.sqrt(dx*dx+dy*dy);
+        if(dist<d){
+            d=dist;
+            closest=f;
+        }
+    }
+
+    if(closest){
+        activeHeart={
+            x:w/2,
+            y:h*0.28,
+            p:0
+        };
+    }
+};
+
+// 🔁 LOOP
+let t=0;
+function loop(){
+    t+=0.016;
+
+    update(t);
+    drawBG(t);
+    drawFlowers();
+
+    if(activeHeart){
+        drawHeart(activeHeart.x,activeHeart.y,activeHeart.p);
+    }
+
+    requestAnimationFrame(loop);
+}
+
+// 📐 RESIZE
+function resize(){
+    w=canvas.width=window.innerWidth;
+    h=canvas.height=window.innerHeight;
+    initFlowers();
+}
+
+window.onresize=resize;
+resize();
+loop();
+</script>
+</body>
+</html>
